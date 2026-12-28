@@ -225,7 +225,12 @@ function hasImpossibleCrossDialectValue(
 
   // 1. `$` expansion across Docker CLI (literal) + expanding dialect (Compose/Bash/godotenv/python)
   const anyExpanded = [...rawEntries.values()].some((e) => e?.hadDollarExpansion);
-  if (anyExpanded && hasDockerCli) return true;
+  const hasExpandingDialect = dialects.some(
+    (d) => d === "docker_compose" || d === "bash_safe" || d === "go_godotenv" || d === "python_dotenv",
+  );
+  const hasUnescapedDollarSyntax =
+    !rawValPart.trim().startsWith("'") && /\$(?:[A-Za-z0-9_{]|\$)/.test(rawValPart);
+  if ((anyExpanded || (hasExpandingDialect && hasUnescapedDollarSyntax)) && hasDockerCli) return true;
 
   // 2. `#` inside value when Docker CLI (keeps quotes literal) + stripping dialect (Node/dotenv/Compose/Python/Go/Bash)
   if (rawValPart.includes("#") && hasDockerCli && dialects.length > 1) return true;
@@ -271,8 +276,8 @@ function classifyClash(
     return {
       kind: "BOM_KEY_CORRUPTION",
       severity: "CRITICAL",
-      title: `UTF-8 BOM corrupts line-1 key '${displayKey}' (Node util.parseEnv & python-dotenv keep \\uFEFF; Bash errors!)`,
-      explanation: `Leading UTF-8 BOM (EF BB BF) is stripped by Docker CLI, Compose, npm dotenv & godotenv, yet kept as '\\uFEFF${displayKey}' in Node util.parseEnv & python-dotenv and causes Bash 'command not found'.`,
+      title: `UTF-8 BOM corrupts line-1 key '${displayKey}' (Node/python-dotenv keep \\uFEFF; Compose/godotenv/Bash reject!)`,
+      explanation: `Leading UTF-8 BOM (EF BB BF) is stripped by Docker CLI & npm dotenv, kept as '\\uFEFF${displayKey}' in Node util.parseEnv & python-dotenv, and rejected by Docker Compose, Go godotenv, and Bash.`,
       remediation: impossible
         ? `Strip UTF-8 BOM AND pass '${displayKey}' via secret mount/JSON (value also contains cross-parser incompatible syntax).`
         : `Save the .env file as UTF-8 WITHOUT BOM (strip leading 0xEF 0xBB 0xBF bytes).`,
@@ -280,12 +285,12 @@ function classifyClash(
     };
   }
 
-  if (observedKeys.some((k) => /^export[ \t]+/.test(k))) {
+  if (observedKeys.some((k) => /^export[ \t]+/.test(k)) || /^export[ \t]+/.test(rawSourceLine.trim())) {
     return {
       kind: "EXPORT_LITERAL_KEY",
       severity: "CRITICAL",
-      title: `Docker CLI creates literal key 'export ${displayKey}' instead of '${displayKey}'`,
-      explanation: `Docker CLI (--env-file) does not strip 'export ', injecting a variable literally named "export ${displayKey}" while Compose, Node, dotenv, Python, Go, and Bash set "${displayKey}".`,
+      title: `Docker CLI rejects 'export ${displayKey}' (whitespace in key) while Compose/Node/Python/Go/Bash set '${displayKey}'`,
+      explanation: `Docker CLI (--env-file / kvfile.Parse) does not strip 'export ' and rejects whitespace in variable names ('poorly formatted environment'), whereas Compose, Node, dotenv, Python, Go, and Bash strip 'export ' and set "${displayKey}".`,
       remediation: impossible
         ? `Remove 'export ' AND move '${displayKey}' to a mounted secret/JSON (value also has cross-parser incompatible syntax).`
         : `Remove the 'export ' prefix (use plain '${displayKey}=...' and 'set -a; source .env; set +a' in bash).`,
@@ -584,6 +589,17 @@ export async function auditEnvClash(
     };
   }
 
+  // Track keys defined via `export KEY=...` so Docker CLI's whitespace-in-key rejection
+  // is NEVER masked by a subsequent plain `KEY=...` duplicate line (RT-08)!
+  const exportPrefixedKeys = new Set<string>();
+  for (const rawLine of decoded.text.replace(/\r\n/g, "\n").split("\n")) {
+    const cleanLine = rawLine.startsWith("\uFEFF") ? rawLine.slice(1) : rawLine;
+    const em = /^[ \t]*export[ \t]+([^=\r\n]+?)[ \t]*=/.exec(cleanLine);
+    if (em) {
+      exportPrefixedKeys.add(em[1]!.trim());
+    }
+  }
+
   // Group all observed keys by canonical logicalKey AND track all exact keys per dialect (RT-08!)
   const logicalGroups = new Map<
     string,
@@ -681,7 +697,9 @@ export async function auditEnvClash(
       }
     }
 
-    const hasCorruptedObservedKey = observedKeys.some((k) => k.startsWith("\uFEFF") || /^export[ \t]+/.test(k));
+    const hasCorruptedObservedKey =
+      observedKeys.some((k) => k.startsWith("\uFEFF") || /^export[ \t]+/.test(k)) ||
+      (dialects.includes("docker_cli") && exportPrefixedKeys.has(logicalKey));
 
     if (canonicalStates.size <= 1 && !hasCorruptedObservedKey) {
       const hasDup = [...grp.perDialectRaw.values()].some((e) => e?.hadDuplicate);
@@ -703,7 +721,11 @@ export async function auditEnvClash(
       continue;
     }
 
-    const classified = classifyClash(displayKey, observedKeys, grp.perDialectRaw, grp.rawSourceLine, dialects);
+    const effectiveRawLine =
+      dialects.includes("docker_cli") && exportPrefixedKeys.has(logicalKey) && !/^export[ \t]+/.test(grp.rawSourceLine.trim())
+        ? `export ${grp.rawSourceLine}`
+        : grp.rawSourceLine;
+    const classified = classifyClash(displayKey, observedKeys, grp.perDialectRaw, effectiveRawLine, dialects);
     findings.push({
       id: `EC-${String(findings.length + 1).padStart(3, "0")}`,
       kind: classified.kind,

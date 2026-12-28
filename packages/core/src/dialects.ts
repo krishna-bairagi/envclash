@@ -258,6 +258,22 @@ function expandVariables(
     // Handle bare `$VAR` or positional `$0`..`$9`
     if (opts.allowBareVar && i + 1 < n) {
       const next = raw[i + 1]!;
+      // Empirically verified against real joho/godotenv@v1.5.1:
+      // regex `expandVariables` matches `\$[A-Z0-9_]+` (UPPERCASE + DIGITS, eating `$2`, `$12`, `$R9` -> `"bh/cIPz0gi"`!)
+      if (opts.dialectLabel === "go_godotenv" && /[A-Z0-9_]/.test(next)) {
+        let j = i + 2;
+        while (j < n && /[A-Z0-9_]/.test(raw[j]!)) j++;
+        const varName = raw.slice(i + 1, j);
+        const found = lookup(varName);
+        out += found ?? "";
+        expanded = true;
+        i = j;
+        if (out.length > MAX_EXPANDED_BYTES) {
+          opts.unsupportedOut.push(`Line ${opts.lineNumber}: Expanded value exceeds ${MAX_EXPANDED_BYTES} byte budget.`);
+          return { value: out.slice(0, MAX_EXPANDED_BYTES), expanded };
+        }
+        continue;
+      }
       if (opts.allowPositionalDigits && next >= "0" && next <= "9") {
         expanded = true;
         i += 2;
@@ -398,6 +414,14 @@ export function parseDockerCli(
       warnings.push(`Line ${lineNumber} (docker_cli): Empty key before '='.`);
       continue;
     }
+    // Empirically verified against real github.com/docker/cli/pkg/kvfile@v27.5.1:
+    // kvfile.Parse rejects keys containing internal whitespace (e.g. `export NODE_ENV=production` -> error)!
+    if (/[ \t]/.test(key)) {
+      warnings.push(
+        `Line ${lineNumber} (docker_cli): Key with whitespace (len=${key.length}, e.g. 'export ...') is rejected by docker run --env-file.`,
+      );
+      continue;
+    }
     const val = rawLine.slice(eqIdx + 1);
     recordEntry(
       entries,
@@ -455,7 +479,14 @@ export function parseDockerCompose(
     }
 
     const key = trimAsciiSpace(body.slice(0, eqIdx));
-    if (!key) continue;
+    // Empirically verified against real compose-go/v2/dotenv@v2.4.7:
+    // UnmarshalWithLookup rejects keys with leading `\uFEFF` BOM (invalid identifier)!
+    if (!key || key.startsWith("\uFEFF")) {
+      if (key.startsWith("\uFEFF")) {
+        warnings.push(`Line ${lineNumber} (docker_compose): Leading UTF-8 BOM causes compose-go key parse error.`);
+      }
+      continue;
+    }
     const rawVal = trimAsciiStart(body.slice(eqIdx + 1));
 
     let value = "";
@@ -863,9 +894,8 @@ export function parseGoGodotenv(
   const unsupportedReasons: string[] = [];
   const warnings: string[] = [];
 
-  // Upstream joho/godotenv v1.5+ explicitly strips leading UTF-8 BOM (`bytes.TrimPrefix(src, bom)`)
-  const cleanText = text.startsWith("\uFEFF") ? text.slice(1) : text;
-  const lines = splitLinesCrlf(cleanText);
+  // Empirically verified against real joho/godotenv@v1.5.1: Unmarshal() rejects leading `\uFEFF` BOM!
+  const lines = splitLinesCrlf(text);
 
   const lookup = (name: string): string | undefined => {
     if (Object.prototype.hasOwnProperty.call(entries, name) && entries[name]!.value !== null) {
@@ -887,14 +917,19 @@ export function parseGoGodotenv(
     const colonIdx = body.indexOf(":");
     if (colonIdx !== -1 && (sepIdx === -1 || colonIdx < sepIdx)) {
       const candidateKey = trimAsciiSpace(body.slice(0, colonIdx));
-      if (/^[\uFEFF]?[A-Za-z_][A-Za-z0-9_.-]*$/.test(candidateKey)) {
+      if (/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(candidateKey)) {
         sepIdx = colonIdx;
       }
     }
     if (sepIdx === -1) continue;
 
     const key = trimAsciiSpace(body.slice(0, sepIdx));
-    if (!key) continue;
+    if (!key || key.startsWith("\uFEFF")) {
+      if (key.startsWith("\uFEFF")) {
+        warnings.push(`Line ${lineNumber} (go_godotenv): Leading UTF-8 BOM causes godotenv.Unmarshal parse error.`);
+      }
+      continue;
+    }
     const rawVal = trimAsciiStart(body.slice(sepIdx + 1));
 
     let value = "";
@@ -951,9 +986,10 @@ export function parseGoGodotenv(
         hadDollarExpansion = exp.expanded;
       }
     } else {
-      const hashIdx = rawVal.indexOf("#");
-      const cut = hashIdx === -1 ? rawVal : rawVal.slice(0, hashIdx);
-      const trimmedVal = trimAsciiSpace(cut);
+      // Empirically verified against real joho/godotenv@v1.5.1: inline `#` only strips when preceded by whitespace!
+      const hashMatch = /\s#/.exec(rawVal);
+      const cut = hashMatch ? rawVal.slice(0, hashMatch.index) : rawVal;
+      const trimmedVal = trimAsciiEnd(cut);
       const exp = expandVariables(trimmedVal, lookup, {
         allowBareVar: true,
         allowEscapedDollar: true,
