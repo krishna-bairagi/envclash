@@ -271,8 +271,8 @@ function classifyClash(
     return {
       kind: "BOM_KEY_CORRUPTION",
       severity: "CRITICAL",
-      title: `UTF-8 BOM corrupts line-1 key '${displayKey}' (Node/python-dotenv/godotenv keep \\uFEFF; npm dotenv drops it!)`,
-      explanation: `Leading UTF-8 BOM (EF BB BF) is stripped by Docker CLI/Compose, kept on key 1 in Node util.parseEnv, python-dotenv & godotenv, causes npm dotenv to drop the key, and breaks bash sourcing.`,
+      title: `UTF-8 BOM corrupts line-1 key '${displayKey}' (Node util.parseEnv & python-dotenv keep \\uFEFF; Bash errors!)`,
+      explanation: `Leading UTF-8 BOM (EF BB BF) is stripped by Docker CLI, Compose, npm dotenv & godotenv, yet kept as '\\uFEFF${displayKey}' in Node util.parseEnv & python-dotenv and causes Bash 'command not found'.`,
       remediation: impossible
         ? `Strip UTF-8 BOM AND pass '${displayKey}' via secret mount/JSON (value also contains cross-parser incompatible syntax).`
         : `Save the .env file as UTF-8 WITHOUT BOM (strip leading 0xEF 0xBB 0xBF bytes).`,

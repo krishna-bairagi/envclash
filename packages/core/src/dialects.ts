@@ -633,8 +633,9 @@ export function parseNpmDotenv(text: string): DialectParseResult {
   for (let idx = 0; idx < lines.length; idx++) {
     const lineNumber = idx + 1;
     const rawLine = lines[idx]!;
-    // RT-06: Match motdotla/dotenv LINE regex (accepts `=` OR `:[ \t]+`)
-    const m = /^[ \t]*(?:export[ \t]+)?([\w.-]+)(?:[ \t]*=[ \t]*|:[ \t]+)([\s\S]*)$/.exec(rawLine);
+    // RT-06 + Real motdotla/dotenv@16.4.7 CI oracle parity:
+    // JS regex `^\s*` in motdotla/dotenv matches leading `\uFEFF` BOM, so `dotenv.parse` strips BOM cleanly!
+    const m = /^[ \t\uFEFF]*(?:export[ \t]+)?([\w.-]+)(?:[ \t]*=[ \t]*|:[ \t]+)([\s\S]*)$/.exec(rawLine);
     if (!m) continue;
 
     const key = m[1]!;
@@ -862,7 +863,9 @@ export function parseGoGodotenv(
   const unsupportedReasons: string[] = [];
   const warnings: string[] = [];
 
-  const lines = splitLinesCrlf(text);
+  // Upstream joho/godotenv v1.5+ explicitly strips leading UTF-8 BOM (`bytes.TrimPrefix(src, bom)`)
+  const cleanText = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  const lines = splitLinesCrlf(cleanText);
 
   const lookup = (name: string): string | undefined => {
     if (Object.prototype.hasOwnProperty.call(entries, name) && entries[name]!.value !== null) {
