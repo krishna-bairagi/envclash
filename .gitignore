@@ -1,0 +1,10 @@
+node_modules/
+dist/
+apps/playground/public/main.js
+tests/oracle/go_oracles/go.mod
+tests/oracle/go_oracles/go.sum
+tests/oracle/go_oracles/go-oracle
+.DS_Store
+*.log
+.env
+.env.*

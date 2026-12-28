@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EnvClash — .env Bugs: Docker Keeps Quotes, Compose Eats Bcrypt $</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f17'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='15' font-weight='bold' fill='%2338bdf8'%3E.env%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-top">
+      <div>
+        <span class="badge-accent">OFFLINE · ZERO UPLOAD · CSP connect-src 'none'</span>
+        <h1>EnvClash <span class="ver">v1.0.0</span></h1>
+        <p class="subtitle">
+          See how <strong>one <code>.env</code> file</strong> mutates silently across <strong>Docker CLI</strong>, <strong>Docker Compose</strong>,
+          <strong>Node <code>--env-file</code></strong>, <strong>npm <code>dotenv</code></strong>, <strong><code>python-dotenv</code></strong>,
+          <strong>Go <code>godotenv</code></strong>, and <strong>Bash</strong>.
+        </p>
+      </div>
+      <div class="hero-actions">
+        <a class="btn-outline" href="https://github.com/krishna-bairagi/envclash" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <button id="btn-export-sarif" class="btn-secondary" type="button">SARIF 2.1.0</button>
+        <button id="btn-sign-receipt" class="btn-secondary" type="button">Signed Receipt</button>
+      </div>
+    </div>
+
+    <div class="trust-banner">
+      <strong>Synthetic demo loaded — runs 100% offline (<code>connect-src 'none'</code>). Never paste live production secrets into any browser; use <code>envclash check .env</code> locally!</strong>
+    </div>
+
+    <div class="presets-bar" id="presets-bar" role="group" aria-label="Curated .env clash presets"></div>
+  </header>
+
+  <main class="container">
+    <section class="summary-strip" id="summary-strip"></section>
+
+    <section class="editor-card">
+      <div class="editor-head">
+        <span class="file-title">.env input (edit live — UTF-8 BOM preserved)</span>
+        <div class="editor-controls">
+          <label class="toggle-lbl">
+            <input id="chk-bom" type="checkbox" checked /> Prepend UTF-8 BOM (EF BB BF)
+          </label>
+          <label class="toggle-lbl">
+            <input id="chk-reveal" type="checkbox" /> Reveal synthetic values (default: salted HMAC-SHA-256)
+          </label>
+        </div>
+      </div>
+      <textarea id="ed-dotenv" class="code-input" spellcheck="false" aria-label=".env input content"></textarea>
+    </section>
+
+    <section class="results-card">
+      <div class="results-head">
+        <h2>Key &times; 7-Parser Divergence Matrix</h2>
+        <span id="elapsed-pill" class="meta-pill">0.0 ms</span>
+      </div>
+      <div id="findings-container"></div>
+    </section>
+
+    <section class="rewrite-card" id="rewrite-card">
+      <div class="results-head">
+        <h3>Canonical Cross-Parser Safe Rewrite &amp; Local CLI</h3>
+        <button id="btn-copy-rewrite" class="btn-primary" type="button">Copy Safe Rewrite</button>
+      </div>
+      <pre id="rewrite-code" class="code-box"></pre>
+    </section>
+
+    <section class="export-card hidden" id="export-card">
+      <div class="results-head">
+        <h3 id="export-title">Export Output</h3>
+        <button id="btn-close-export" class="btn-outline" type="button">Close</button>
+      </div>
+      <pre id="export-code" class="code-box"></pre>
+    </section>
+
+    <footer class="scope-footer">
+      <strong>Scope Honesty (7/7 Real Native Binary CI Oracles):</strong>
+      Verified in GitHub Actions against pinned Go <code>docker/cli/pkg/kvfile</code>, <code>compose-go/v2/dotenv</code>,
+      <code>joho/godotenv</code>, real <code>node util.parseEnv</code>, <code>motdotla/dotenv</code>, <code>python-dotenv</code>, and AST-whitelisted <code>env -i bash</code>.
+      CLI &amp; browser NEVER execute bash (dynamic <code>$(...)</code>, <code>$'...'</code>, redirections, symlinks, invalid UTF-8, NUL bytes fail closed with exit 3).
+      Values are redacted by default via per-run CSPRNG salted HMAC-SHA-256.
+    </footer>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

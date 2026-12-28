@@ -1,0 +1,11 @@
+{
+  "name": "@envclash/cli",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "envclash": "./src/index.ts"
+  },
+  "dependencies": {
+    "@envclash/core": "workspace:*"
+  }
+}

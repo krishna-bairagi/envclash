@@ -1,0 +1,52 @@
+name: "EnvClash — 7-Parser .env Differential & CD Preflight Audit"
+description: "Catch .env bugs where Docker CLI keeps quotes, Compose/Bash eat bcrypt $, and BOM/export/# silently mutate secrets."
+branding:
+  icon: "shield"
+  color: "blue"
+inputs:
+  file:
+    description: "Optional specific .env file to check (omit to run CD preflight on dir)"
+    required: false
+    default: ""
+  dir:
+    description: "Workspace directory for preflight scan (reads compose.yaml env_file:)"
+    required: false
+    default: "."
+  dialects:
+    description: "Comma-separated dialects (default: all 7)"
+    required: false
+    default: ""
+  sarif-out:
+    description: "Optional path to write redacted SARIF 2.1.0 report (only when file is set)"
+    required: false
+    default: "envclash.sarif"
+  version:
+    description: "EnvClash release tag to install (default: latest)"
+    required: false
+    default: "latest"
+runs:
+  using: "composite"
+  steps:
+    - name: Install verified EnvClash binary
+      shell: bash
+      env:
+        ENVCLASH_VERSION: ${{ inputs.version }}
+      run: |
+        curl -fsSL https://raw.githubusercontent.com/krishna-bairagi/envclash/main/install.sh | ENVCLASH_INSTALL_DIR="$RUNNER_TEMP/envclash-bin" sh
+        echo "$RUNNER_TEMP/envclash-bin" >> "$GITHUB_PATH"
+    - name: Run EnvClash redacted .env audit
+      shell: bash
+      env:
+        EC_FILE: ${{ inputs.file }}
+        EC_DIR: ${{ inputs.dir }}
+        EC_DIALECTS: ${{ inputs.dialects }}
+        EC_SARIF: ${{ inputs.sarif-out }}
+      run: |
+        extra=()
+        if [ -n "$EC_DIALECTS" ]; then extra+=(--dialects "$EC_DIALECTS"); fi
+        if [ -n "$EC_FILE" ]; then
+          envclash check "$EC_FILE" "${extra[@]}" --sarif > "$EC_SARIF" || true
+          envclash check "$EC_FILE" "${extra[@]}"
+        else
+          envclash preflight "$EC_DIR" "${extra[@]}"
+        fi

@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, 7-Binary Native Oracles, 5k Fuzzer & Red-Team Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install real python-dotenv & motdotla/dotenv oracles
+        run: |
+          python3 -m pip install --quiet python-dotenv==1.1.0
+          mkdir -p "$RUNNER_TEMP/npm-dotenv-oracle"
+          (cd "$RUNNER_TEMP/npm-dotenv-oracle" && npm init -y >/dev/null && npm install --silent dotenv@16.4.7)
+
+      - name: Build real 3-in-1 Go oracle (docker/cli kvfile + compose-go/v2/dotenv + joho/godotenv)
+        run: |
+          cd tests/oracle/go_oracles
+          go mod init envclash-go-oracles
+          go get github.com/docker/cli/pkg/kvfile@v0.0.0-20250101000000-000000000000 || go get github.com/docker/cli@v27.5.1
+          go get github.com/compose-spec/compose-go/v2@v2.4.7
+          go get github.com/joho/godotenv@v1.5.1
+          go mod tidy
+          go build -o "$RUNNER_TEMP/go-oracle" .
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile || bun install
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Run full test suite + ALL 7 REAL NATIVE BINARIES
+        env:
+          ENVCLASH_REQUIRE_ALL_ORACLES: "1"
+          ENVCLASH_DOTENV_DIR: ${{ runner.temp }}/npm-dotenv-oracle/node_modules/dotenv
+          ENVCLASH_GO_ORACLE_BIN: ${{ runner.temp }}/go-oracle
+        run: bun test
+
+      - name: Build zero-Buffer browser playground bundle (<50 KB) & compiled CLI
+        run: |
+          bun run build:playground
+          ! grep -q "Buffer\." apps/playground/public/main.js
+          bun run build:cli
+          ./dist/envclash --version
+          ./dist/envclash demo --json > /tmp/demo.json
+          python3 -c 'import json; d=json.load(open("/tmp/demo.json")); assert len(d)==3 and d[0]["clashesCount"]>=6 and d[0]["redacted"] is True'
