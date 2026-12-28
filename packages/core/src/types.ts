@@ -1,9 +1,9 @@
 /**
- * EnvClash v1.0.0 — Zero-dependency 7-Dialect `.env` Differential Parser & Safe-Rewrite Engine.
+ * EnvClash v1.0.1 — Zero-dependency 7-Dialect `.env` Differential Parser & Safe-Rewrite Engine.
  * Pure TypeScript over Uint8Array (ZERO Node Buffer imports, safe for CSP connect-src 'none' browsers).
  */
 
-export const ENVCLASH_VERSION = "1.0.0";
+export const ENVCLASH_VERSION = "1.0.1";
 
 export const MAX_FILE_BYTES = 1_048_576; // 1 MiB
 export const MAX_KEYS = 2_000;
