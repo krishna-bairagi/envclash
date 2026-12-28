@@ -27,14 +27,20 @@ func main() {
 
 	out := make([]OutRow, len(samples))
 	for i, s := range samples {
-		// 1. Docker CLI kvfile.Parse
+		// 1. Docker CLI kvfile.Parse (takes filename string)
 		dcMap := map[string]string{}
-		if lines, err := kvfile.Parse(strings.NewReader(s), emptyLookup); err == nil {
-			for _, kv := range lines {
-				if k, v, ok := strings.Cut(kv, "="); ok {
-					dcMap[k] = v
+		if f, err := os.CreateTemp("", "kvfile-*.env"); err == nil {
+			fname := f.Name()
+			_, _ = f.WriteString(s)
+			_ = f.Close()
+			if lines, err := kvfile.Parse(fname, emptyLookup); err == nil {
+				for _, kv := range lines {
+					if k, v, ok := strings.Cut(kv, "="); ok {
+						dcMap[k] = v
+					}
 				}
 			}
+			_ = os.Remove(fname)
 		}
 
 		// 2. Docker Compose compose-go/v2/dotenv
