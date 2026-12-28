@@ -422,8 +422,8 @@ export function parseDockerCompose(
   const unsupportedReasons: string[] = [];
   const warnings: string[] = [];
 
-  const cleanText = text.startsWith("\uFEFF") ? text.slice(1) : text;
-  const lines = splitLinesCrlf(cleanText);
+  // Empirically verified against real compose-go/v2/dotenv.UnmarshalWithLookup: preserves leading `\uFEFF` on key 1!
+  const lines = splitLinesCrlf(text);
 
   const lookup = (name: string): string | undefined => {
     if (Object.prototype.hasOwnProperty.call(entries, name) && entries[name]!.value !== null) {

@@ -163,6 +163,7 @@ describe("Real 7-Binary Native Oracles (Node util.parseEnv, Bash, npm dotenv, py
       if (goRes) active.push("docker/cli kvfile", "compose-go dotenv", "joho/godotenv");
 
       let checked = 0;
+      const mismatches: string[] = [];
 
       const assertMapMatch = (
         dialect: DialectId,
@@ -176,7 +177,11 @@ describe("Real 7-Binary Native Oracles (Node util.parseEnv, Bash, npm dotenv, py
           const ourEnt = ours.entries[k];
           const ourVal = ourEnt ? ourEnt.value : undefined;
           const realVal = Object.prototype.hasOwnProperty.call(realMap, k) ? realMap[k] : undefined;
-          expect(ourVal, `[${dialect}] [${caseName}] mismatch on key ${JSON.stringify(k)}`).toBe(realVal);
+          if (ourVal !== realVal) {
+            mismatches.push(
+              `[${dialect}] [${caseName}] key=${JSON.stringify(k)} ours=${JSON.stringify(ourVal)} real=${JSON.stringify(realVal)}`,
+            );
+          }
           checked++;
         }
       };
@@ -198,6 +203,10 @@ describe("Real 7-Binary Native Oracles (Node util.parseEnv, Bash, npm dotenv, py
         }
       }
 
+      if (mismatches.length > 0) {
+        console.error("ORACLE_MISMATCHES:\n" + mismatches.join("\n"));
+      }
+      expect(mismatches).toEqual([]);
       expect(checked).toBeGreaterThanOrEqual(28);
       console.log(
         `ENVCLASH_ORACLE_PASS: Verified ${checked}/${checked} real native binary assertions across [${active.join(", ")}] with 0 mismatches!`,
